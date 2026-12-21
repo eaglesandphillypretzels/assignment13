@@ -265,6 +265,26 @@ def delete_calculation(
     db.commit()
     return None
 
+# Forgot Password Page
+@app.get("/forgot-password", response_class=HTMLResponse, tags=["web"])
+def forgot_password_page(request: Request):
+    return templates.TemplateResponse(request, "forgot_password.html")
+
+
+# Forgot Password Submission (Mock - doesn't actually send email)
+@app.post("/auth/forgot-password", tags=["auth"])
+def forgot_password_submit(email: str = Form(...)):
+    """
+    Mock forgot password endpoint.
+    In production, this would send a reset email.
+    For this assignment, it just returns a success message.
+    """
+    # In a real app, you'd check if the email exists and send a reset link
+    return {
+        "message": f"If an account exists for {email}, a password reset link has been sent.",
+        "status": "success"
+    }
+
 # ------------------------------------------------------------------------------
 # Main Block to Run the Server
 # ------------------------------------------------------------------------------
