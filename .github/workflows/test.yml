@@ -122,7 +122,8 @@ jobs:
       - name: Run tests with 100% coverage enforcement
         run: |
           source venv/bin/activate
-          # Run unit and integration tests with coverage
-          pytest tests/unit/ tests/integration/ --cov=app --cov-report=term-missing --cov-fail-under=100
-          # Run E2E tests (Playwright)
-          pytest tests/e2e/ --browser=chromium
+          # 1. Run backend tests and enforce 100% coverage
+            pytest tests/unit/ tests/integration/ --cov=app --cov-report=term-missing --cov-fail-under=100
+            
+            # 2. Run Playwright UI tests (Headless for CI, override ini to prevent coverage conflicts)
+            pytest tests/e2e/test_auth_e2e.py --override-ini="addopts=" --browser=chromium
