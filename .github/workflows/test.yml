@@ -41,6 +41,7 @@ jobs:
           source venv/bin/activate
           pip install -r requirements.txt
           playwright install
+          playwright install-deps
       - name: Run tests
         run: |
           source venv/bin/activate
@@ -70,16 +71,44 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
+    env:
+      DATABASE_URL: postgresql://user:password@localhost:5432/myappdb
+    services:
+      postgres:
+        image: postgres:latest
+        env:
+          POSTGRES_USER: user
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: myappdb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
-      
+
+      - uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+
+      - name: Install test dependencies
+        run: |
+          python -m venv venv
+          source venv/bin/activate
+          pip install -r requirements.txt
+          playwright install
+          playwright install-deps
+
       - uses: docker/setup-buildx-action@v3
-      
+
       - uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-          
+
       - uses: docker/build-push-action@v5
         with:
           push: true
@@ -89,3 +118,11 @@ jobs:
           platforms: linux/amd64,linux/arm64
           cache-from: type=registry,ref=badgirljoyjoy/601_module13:cache
           cache-to: type=inline,mode=max
+
+      - name: Run tests with 100% coverage enforcement
+        run: |
+          source venv/bin/activate
+          # Run unit and integration tests with coverage
+          pytest tests/unit/ tests/integration/ --cov=app --cov-report=term-missing --cov-fail-under=100
+          # Run E2E tests (Playwright)
+          pytest tests/e2e/ --browser=chromium
