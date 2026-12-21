@@ -1,3 +1,5 @@
+Note: The login form uses `username` instead of `email` to align with the backend UserLogin Pydantic schema and standard authentication practices.
+
 # 📦 Project Setup
 
 ---
