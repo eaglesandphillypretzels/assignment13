@@ -75,3 +75,22 @@ def test_login_negative_wrong_password(page: Page):
     
     expect(page.locator("#errorAlert")).to_be_visible()
     expect(page.locator("#errorMessage")).to_contain_text("Invalid username or password")
+
+@pytest.mark.e2e
+def test_forgot_password_flow(page: Page):
+    """Test the forgot password flow displays success message."""
+    page.goto(f"{BASE_URL}/login")
+    
+    # Click the forgot password link
+    page.click("a[href='/forgot-password']")
+    
+    # Verify we're on the forgot password page
+    expect(page.locator("h2")).to_contain_text("Reset Password")
+    
+    # Enter email and submit
+    page.fill("#email", "test@example.com")
+    page.click("button[type='submit']")
+    
+    # Verify success message appears
+    expect(page.locator("#successAlert")).to_be_visible()
+    expect(page.locator("#successMessage")).to_contain_text("password reset link has been sent")
