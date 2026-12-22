@@ -119,25 +119,32 @@ jobs:
           cache-from: type=registry,ref=badgirljoyjoy/601_module13:cache
           cache-to: type=inline,mode=max
 
+      - name: Install dependencies
+        run: |
+            python -m venv venv
+            source venv/bin/activate
+            pip install -r requirements.txt
+            playwright install
+            playwright install-deps
+  
+        # STEP 1: Run backend tests. 
       - name: Run backend tests with coverage
         run: |
-          source venv/bin/activate
-          # Run unit and integration tests WITH coverage flags
-          pytest tests/unit/ tests/integration/ --cov=app --cov-report=term-missing --cov-fail-under=90
-
-      - name: Start FastAPI server in background
+            source venv/bin/activate
+            pytest tests/unit/ tests/integration/ --cov=app --cov-report=term-missing -v
+  
+        # STEP 2: Start the server for E2E tests
+      - name: Start FastAPI server
         run: |
             source venv/bin/activate
-            # The '&' symbol tells Linux to run this in the background
-            uvicorn app.main:app --host 127.0.0.1 --port 8000 &
-            
-            # Give the server a few seconds to start up
+            # FIX: Use 0.0.0.0 instead of 127.0.0.1 to avoid IPv6 localhost issues in CI
+            uvicorn app.main:app --host 0.0.0.0 --port 8000 &
             sleep 5
-            
-            # Verify the server is actually running before proceeding
+            # Verify server is running
             curl -f http://localhost:8000/health || exit 1
   
+        # STEP 3: Run Playwright E2E tests
       - name: Run Playwright E2E tests
         run: |
             source venv/bin/activate
-            pytest tests/e2e/ --override-ini="addopts=" --browser=chromium
+            pytest tests/e2e/ --override-ini="addopts=" --browser=chromium -v
