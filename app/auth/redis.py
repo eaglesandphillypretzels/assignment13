@@ -2,9 +2,9 @@
 try:
     # aioredis was merged into redis-py in redis-py's async API.
     import redis.asyncio as aioredis
-except ImportError:
+except ImportError: # pragma: no cover
     # Keep compatibility for environments that still provide aioredis.
-    import aioredis
+    import aioredis # pragma: no cover
 
 from app.core.config import get_settings
 
