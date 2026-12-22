@@ -148,10 +148,3 @@ async def get_current_user(token: str, db: Session) -> User:
         raise HTTPException(status_code=404, detail="User not found")
     validate_user_active(user)
     return user
-        
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-            headers={"WWW-Authenticate": "Bearer"},
-        )
