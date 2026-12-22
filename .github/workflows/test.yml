@@ -119,11 +119,23 @@ jobs:
           cache-from: type=registry,ref=badgirljoyjoy/601_module13:cache
           cache-to: type=inline,mode=max
 
-      - name: Run tests with at least 90% coverage enforcement
+      - name: Run backend tests with coverage
         run: |
           source venv/bin/activate
-          # 1. Run backend tests and enforce at least 90% coverage
-            pytest tests/unit/ tests/integration/ --cov=app --cov-report=term-missing --cov-fail-under=90
-            
-            # 2. Run Playwright UI tests (Headless for CI, override ini to prevent coverage conflicts)
-            pytest tests/e2e/test_auth_e2e.py --override-ini="addopts=" --browser=chromium
+          # Run unit and integration tests WITH coverage flags
+          pytest tests/unit/ tests/integration/ --cov=app --cov-report=term-missing --cov-fail-under=90
+
+      - name: Start FastAPI server for E2E tests
+        run: |
+          source venv/bin/activate
+          # Start server in the background (&)
+          uvicorn app.main:app --host 127.0.0.1 --port 8000 &
+          # Wait for server to be ready
+          sleep 5
+          curl --retry 5 --retry-delay 2 --retry-connrefused http://localhost:8000/health
+
+      - name: Run Playwright E2E tests
+        run: |
+          source venv/bin/activate
+          # Run E2E tests (server is now running in background)
+          pytest tests/e2e/test_auth_e2e.py --override-ini="addopts=" --browser=chromium
