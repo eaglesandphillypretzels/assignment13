@@ -130,32 +130,24 @@ async def decode_token( # pragma: no cover
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-async def get_current_user( # pragma: no cover
-    token: str = Depends(oauth2_scheme),
-    db: Session = Depends(get_db)
-) -> User:
-    """
-    Dependency to get current user from access token.
-    Returns the actual User model instance.
-    """
-    try:
-        payload = await decode_token(token, TokenType.ACCESS)
-        user_id = payload["sub"]
-        
-        user = db.query(User).filter(User.id == user_id).first()
-        if user is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="User not found"
-            )
-            
-        if not user.is_active:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Inactive user"
-            )
-            
-        return user
+async def get_user_from_token(token: str) -> dict:
+    return await decode_token(token, TokenType.ACCESS)
+
+def get_user_by_id(db: Session, user_id: str) -> User:
+    return db.query(User).filter(User.id == user_id).first()
+
+def validate_user_active(user: User) -> bool:
+    if not user.is_active:
+        raise HTTPException(status_code=400, detail="Inactive user")
+    return True
+
+async def get_current_user(token: str, db: Session) -> User:
+    payload = await get_user_from_token(token)
+    user = get_user_by_id(db, payload["sub"])
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    validate_user_active(user)
+    return user
         
     except Exception as e:
         raise HTTPException(

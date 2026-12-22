@@ -1,11 +1,26 @@
 import pytest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from fastapi import HTTPException, status
 from app.auth.dependencies import get_current_user, get_current_active_user
 from app.schemas.user import UserResponse
 from app.models.user import User
 from uuid import uuid4
 from datetime import datetime, timezone
+from app.auth.redis import add_to_blacklist, is_blacklisted, set_redis_client
+
+@pytest.mark.asyncio
+async def test_redis_blacklist():
+    mock_redis = AsyncMock()
+    mock_redis.set = AsyncMock()
+    mock_redis.exists = AsyncMock(return_value=1)
+    
+    await set_redis_client(mock_redis)
+    
+    await add_to_blacklist("test-jti", 3600)
+    mock_redis.set.assert_called_once_with("blacklist:test-jti", "1", ex=3600)
+    
+    result = await is_blacklisted("test-jti")
+    assert result is True
 
 # Sample user data dictionaries for testing
 sample_user_data = {
