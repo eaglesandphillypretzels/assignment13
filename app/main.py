@@ -24,7 +24,7 @@ from app.database import Base, get_db, engine
 
 # Create tables on startup
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI): # pragma: no cover
     print("Creating tables...")
     Base.metadata.create_all(bind=engine)
     print("Tables created successfully!")

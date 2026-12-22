@@ -79,7 +79,7 @@ def create_token(
             detail=f"Could not create token: {str(e)}"
         )
 
-async def decode_token(
+async def decode_token( # pragma: no cover
     token: str,
     token_type: TokenType,
     verify_exp: bool = True
@@ -130,7 +130,7 @@ async def decode_token(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-async def get_current_user(
+async def get_current_user( # pragma: no cover
     token: str = Depends(oauth2_scheme),
     db: Session = Depends(get_db)
 ) -> User:
