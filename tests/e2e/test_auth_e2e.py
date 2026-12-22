@@ -2,13 +2,16 @@ import pytest
 from playwright.sync_api import Page, expect
 import requests
 
-# TEMPORARY FIX: Hardcode your local server URL. 
-# Change 8000 to whatever port your FastAPI app runs on locally.
-BASE_URL = "http://localhost:8000"
+
+@pytest.fixture(scope="session")
+def server_url(fastapi_server):
+    """Start the app via the fastapi_server fixture in conftest.py and return its URL."""
+    return fastapi_server.rstrip("/")
+
 
 @pytest.mark.e2e
-def test_register_positive_ui(page: Page):
-    page.goto(f"{BASE_URL}/register")
+def test_register_positive_ui(page: Page, server_url: str):
+    page.goto(f"{server_url}/register")
     
     page.fill("#username", "e2e_success_user")
     page.fill("#email", "e2e_success@example.com")
@@ -24,8 +27,8 @@ def test_register_positive_ui(page: Page):
 
 
 @pytest.mark.e2e
-def test_register_negative_short_password(page: Page):
-    page.goto(f"{BASE_URL}/register")
+def test_register_negative_short_password(page: Page, server_url: str):
+    page.goto(f"{server_url}/register")
     
     page.fill("#username", "baduser")
     page.fill("#email", "bad@example.com")
@@ -41,7 +44,7 @@ def test_register_negative_short_password(page: Page):
 
 
 @pytest.mark.e2e
-def test_login_positive_and_token_storage(page: Page):
+def test_login_positive_and_token_storage(page: Page, server_url: str):
     # Pre-requisite: Ensure user exists via API
     user_data = {
         "username": "e2e_login_user",
@@ -52,9 +55,9 @@ def test_login_positive_and_token_storage(page: Page):
         "confirm_password": "SecurePass123!"
     }
     # Ignore if already exists (400 Bad Request is fine here)
-    requests.post(f"{BASE_URL}/auth/register", json=user_data)
+    requests.post(f"{server_url}/auth/register", json=user_data)
     
-    page.goto(f"{BASE_URL}/login")
+    page.goto(f"{server_url}/login")
     page.fill("#username", "e2e_login_user")
     page.fill("#password", "SecurePass123!")
     page.click("button[type='submit']")
@@ -66,8 +69,8 @@ def test_login_positive_and_token_storage(page: Page):
 
 
 @pytest.mark.e2e
-def test_login_negative_wrong_password(page: Page):
-    page.goto(f"{BASE_URL}/login")
+def test_login_negative_wrong_password(page: Page, server_url: str):
+    page.goto(f"{server_url}/login")
     
     page.fill("#username", "nonexistent_user_xyz")
     page.fill("#password", "WrongPassword123!")
@@ -77,9 +80,9 @@ def test_login_negative_wrong_password(page: Page):
     expect(page.locator("#errorMessage")).to_contain_text("Invalid username or password")
 
 @pytest.mark.e2e
-def test_forgot_password_flow(page: Page):
+def test_forgot_password_flow(page: Page, server_url: str):
     """Test the forgot password flow displays success message."""
-    page.goto(f"{BASE_URL}/login")
+    page.goto(f"{server_url}/login")
     
     # Click the forgot password link
     page.click("a[href='/forgot-password']")

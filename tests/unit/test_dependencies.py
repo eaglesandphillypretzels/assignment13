@@ -14,15 +14,21 @@ from app.models.user import User
 pytestmark = pytest.mark.asyncio
 
 
+@pytest.fixture(autouse=True)
+async def mock_redis_client():
+    """Give every test a fresh fake Redis with an empty blacklist"""
+    client = AsyncMock()
+    client.exists.return_value = 0
+    await set_redis_client(client)
+    yield client
+    await reset_redis_client()
+
+
 # =============================================================================
 # Redis Tests
 # =============================================================================
 class TestRedis:
     """Test Redis blacklist functions with mocked Redis client"""
-    
-    async def setup_method(self):
-        """Reset Redis client before each test"""
-        await reset_redis_client()
     
     async def test_add_to_blacklist(self):
         """Test adding a token JTI to the blacklist"""
