@@ -125,17 +125,19 @@ jobs:
           # Run unit and integration tests WITH coverage flags
           pytest tests/unit/ tests/integration/ --cov=app --cov-report=term-missing --cov-fail-under=90
 
-      - name: Start FastAPI server for E2E tests
+      - name: Start FastAPI server in background
         run: |
-          source venv/bin/activate
-          # Start server in the background (&)
-          uvicorn app.main:app --host 127.0.0.1 --port 8000 &
-          # Wait for server to be ready
-          sleep 5
-          curl --retry 5 --retry-delay 2 --retry-connrefused http://localhost:8000/health
-
+            source venv/bin/activate
+            # The '&' symbol tells Linux to run this in the background
+            uvicorn app.main:app --host 127.0.0.1 --port 8000 &
+            
+            # Give the server a few seconds to start up
+            sleep 5
+            
+            # Verify the server is actually running before proceeding
+            curl -f http://localhost:8000/health || exit 1
+  
       - name: Run Playwright E2E tests
         run: |
-          source venv/bin/activate
-          # Run E2E tests (server is now running in background)
-          pytest tests/e2e/test_auth_e2e.py --override-ini="addopts=" --browser=chromium
+            source venv/bin/activate
+            pytest tests/e2e/ --override-ini="addopts=" --browser=chromium
