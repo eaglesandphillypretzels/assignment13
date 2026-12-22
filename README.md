@@ -1,5 +1,50 @@
 Note: The login form uses `username` instead of `email` to align with the backend UserLogin Pydantic schema and standard authentication practices.
 
+# Assignment 13: JWT Authentication & E2E Testing
+
+## 🚀 Overview
+This application is a FastAPI-based web app featuring JWT-based user registration and login, complete with client-side validated front-end pages, comprehensive automated testing, and a CI/CD pipeline for automated deployment.
+
+## 🐳 Docker Hub Link
+The production-ready Docker image is automatically built, tested, and deployed via GitHub Actions.  
+**[badgirljoyjoy/601_module13 on Docker Hub](https://hub.docker.com/r/badgirljoyjoy/601_module13)**
+
+## 🏃 How to Run the Front-End Locally
+1. Clone the repository and navigate to the project folder.
+2. Ensure Docker and Docker Compose are installed.
+3. Start the application and database:
+   ```bash
+   docker compose up --build
+   ```
+4. Access the application at [http://localhost:8000](http://localhost:8000).
+
+
+
+## 🎭 How to Execute Playwright E2E Tests
+To run the End-to-End tests locally, you must have Python 3.12+ installed.
+
+Create and activate a virtual environment:
+```bash
+python3 -m venv venv
+source venv/bin/activate  # Mac/Linux
+venv\Scripts\activate.bat  # Windows
+```
+
+Install the required dependencies:
+```bash
+pip install -r requirements.txt
+playwright install
+```   
+Start the FastAPI application in a separate terminal:
+```bash
+uvicorn main:app --reload --port 8000
+```   
+Run the Playwright tests:
+```bash
+pytest tests/e2e/test_auth_e2e.py --override-ini="addopts=" --browser=chromium --headed -v
+```
+(Note: `override-ini="addopts="` is used to prevent pytest from running other tests in the project.)
+
 # 📦 Project Setup
 
 ---
