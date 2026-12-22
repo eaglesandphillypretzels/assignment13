@@ -1,120 +1,264 @@
 import pytest
-from unittest.mock import AsyncMock, patch
-from fastapi import HTTPException, status
-from app.auth.dependencies import get_current_user, get_current_active_user
-from app.schemas.user import UserResponse
-from app.models.user import User
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
-from datetime import datetime, timezone
-from app.auth.redis import add_to_blacklist, is_blacklisted, set_redis_client
+from datetime import timedelta
+from fastapi import HTTPException
 
-@pytest.mark.asyncio
-async def test_redis_blacklist():
-    mock_redis = AsyncMock()
-    mock_redis.set = AsyncMock()
-    mock_redis.exists = AsyncMock(return_value=1)
+from app.auth.jwt import create_token, decode_token, verify_password, get_password_hash, get_current_user
+from app.auth.redis import add_to_blacklist, is_blacklisted, set_redis_client, reset_redis_client
+from app.schemas.token import TokenType
+from app.models.user import User
+
+
+# Configure pytest-asyncio
+pytestmark = pytest.mark.asyncio
+
+
+# =============================================================================
+# Redis Tests
+# =============================================================================
+class TestRedis:
+    """Test Redis blacklist functions with mocked Redis client"""
     
-    await set_redis_client(mock_redis)
+    async def setup_method(self):
+        """Reset Redis client before each test"""
+        await reset_redis_client()
     
-    await add_to_blacklist("test-jti", 3600)
-    mock_redis.set.assert_called_once_with("blacklist:test-jti", "1", ex=3600)
+    async def test_add_to_blacklist(self):
+        """Test adding a token JTI to the blacklist"""
+        mock_redis = AsyncMock()
+        mock_redis.set = AsyncMock()
+        await set_redis_client(mock_redis)
+        
+        jti = "test-jti-123"
+        exp = 3600
+        
+        await add_to_blacklist(jti, exp)
+        
+        mock_redis.set.assert_called_once_with(f"blacklist:{jti}", "1", ex=exp)
     
-    result = await is_blacklisted("test-jti")
-    assert result is True
+    async def test_is_blacklisted_returns_true(self):
+        """Test checking if a blacklisted token exists"""
+        mock_redis = AsyncMock()
+        mock_redis.exists = AsyncMock(return_value=1)
+        await set_redis_client(mock_redis)
+        
+        jti = "blacklisted-jti"
+        result = await is_blacklisted(jti)
+        
+        assert result is True
+        mock_redis.exists.assert_called_once_with(f"blacklist:{jti}")
+    
+    async def test_is_blacklisted_returns_false(self):
+        """Test checking if a non-blacklisted token exists"""
+        mock_redis = AsyncMock()
+        mock_redis.exists = AsyncMock(return_value=0)
+        await set_redis_client(mock_redis)
+        
+        jti = "valid-jti"
+        result = await is_blacklisted(jti)
+        
+        assert result is False
+        mock_redis.exists.assert_called_once_with(f"blacklist:{jti}")
 
-# Sample user data dictionaries for testing
-sample_user_data = {
-    "id": uuid4(),
-    "username": "testuser",
-    "email": "test@example.com",
-    "first_name": "Test",
-    "last_name": "User",
-    "is_active": True,
-    "is_verified": True,
-    "created_at": datetime.utcnow(),
-    "updated_at": datetime.utcnow()
-}
 
-inactive_user_data = {
-    "id": uuid4(),
-    "username": "inactiveuser",
-    "email": "inactive@example.com",
-    "first_name": "Inactive",
-    "last_name": "User",
-    "is_active": False,
-    "is_verified": False,
-    "created_at": datetime.now(timezone.utc),
-    "updated_at": datetime.now(timezone.utc)
-}
+# =============================================================================
+# JWT Tests
+# =============================================================================
+class TestJWT:
+    """Test JWT token creation and validation"""
+    
+    async def test_create_access_token(self):
+        """Test creating an access token"""
+        user_id = str(uuid4())
+        token = create_token(user_id, TokenType.ACCESS)
+        
+        assert isinstance(token, str)
+        assert len(token) > 0
+    
+    async def test_create_refresh_token(self):
+        """Test creating a refresh token"""
+        user_id = str(uuid4())
+        token = create_token(user_id, TokenType.REFRESH)
+        
+        assert isinstance(token, str)
+        assert len(token) > 0
+    
+    async def test_create_token_with_custom_expiry(self):
+        """Test creating a token with custom expiration"""
+        user_id = str(uuid4())
+        custom_expiry = timedelta(hours=2)
+        token = create_token(user_id, TokenType.ACCESS, expires_delta=custom_expiry)
+        
+        assert isinstance(token, str)
+    
+    async def test_create_token_with_uuid_user_id(self):
+        """Test creating a token with UUID user_id (not string)"""
+        user_id = uuid4()  # UUID object, not string
+        token = create_token(user_id, TokenType.ACCESS)
+        
+        assert isinstance(token, str)
+    
+    async def test_decode_access_token(self):
+        """Test decoding a valid access token"""
+        user_id = str(uuid4())
+        token = create_token(user_id, TokenType.ACCESS)
+        
+        payload = await decode_token(token, TokenType.ACCESS)
+        
+        assert payload["sub"] == user_id
+        assert payload["type"] == "access"
+        assert "exp" in payload
+        assert "iat" in payload
+        assert "jti" in payload
+    
+    async def test_decode_refresh_token(self):
+        """Test decoding a valid refresh token"""
+        user_id = str(uuid4())
+        token = create_token(user_id, TokenType.REFRESH)
+        
+        payload = await decode_token(token, TokenType.REFRESH)
+        
+        assert payload["sub"] == user_id
+        assert payload["type"] == "refresh"
+    
+    async def test_decode_token_wrong_type(self):
+        """Test decoding a token with wrong type raises error"""
+        user_id = str(uuid4())
+        token = create_token(user_id, TokenType.ACCESS)
+        
+        with pytest.raises(HTTPException) as exc:
+            await decode_token(token, TokenType.REFRESH)
+        
+        assert exc.value.status_code == 401
+        assert "Invalid token type" in exc.value.detail
+    
+    async def test_decode_invalid_token(self):
+        """Test decoding an invalid token raises error"""
+        with pytest.raises(HTTPException) as exc:
+            await decode_token("invalid.token.here", TokenType.ACCESS)
+        
+        assert exc.value.status_code == 401
+    
+    async def test_decode_blacklisted_token(self):
+        """Test decoding a blacklisted token raises error"""
+        user_id = str(uuid4())
+        token = create_token(user_id, TokenType.ACCESS)
+        
+        # Mock is_blacklisted to return True
+        with patch("app.auth.jwt.is_blacklisted", return_value=True):
+            with pytest.raises(HTTPException) as exc:
+                await decode_token(token, TokenType.ACCESS)
+            
+            assert exc.value.status_code == 401
+            assert "revoked" in exc.value.detail.lower()
 
-# Fixture for mocking token verification
-@pytest.fixture
-def mock_verify_token():
-    with patch.object(User, 'verify_token') as mock:
-        yield mock
 
-# Test get_current_user with valid token and complete payload
-def test_get_current_user_valid_token_existing_user(mock_verify_token):
-    mock_verify_token.return_value = sample_user_data
+# =============================================================================
+# Password Hashing Tests
+# =============================================================================
+class TestPasswordHashing:
+    """Test password hashing and verification"""
+    
+    def test_verify_password_correct(self):
+        """Test verifying a correct password"""
+        password = "SecurePass123!"
+        hashed = get_password_hash(password)
+        
+        assert verify_password(password, hashed) is True
+    
+    def test_verify_password_incorrect(self):
+        """Test verifying an incorrect password"""
+        password = "SecurePass123!"
+        hashed = get_password_hash(password)
+        
+        assert verify_password("WrongPassword!", hashed) is False
+    
+    def test_get_password_hash(self):
+        """Test password hashing produces different hashes"""
+        password = "SecurePass123!"
+        hash1 = get_password_hash(password)
+        hash2 = get_password_hash(password)
+        
+        # Bcrypt generates different hashes each time (due to salt)
+        assert hash1 != hash2
+        # But both should verify correctly
+        assert verify_password(password, hash1) is True
+        assert verify_password(password, hash2) is True
 
-    user_response = get_current_user(token="validtoken")
 
-    assert isinstance(user_response, UserResponse)
-    assert user_response.id == sample_user_data["id"]
-    assert user_response.username == sample_user_data["username"]
-    assert user_response.email == sample_user_data["email"]
-    assert user_response.first_name == sample_user_data["first_name"]
-    assert user_response.last_name == sample_user_data["last_name"]
-    assert user_response.is_active == sample_user_data["is_active"]
-    assert user_response.is_verified == sample_user_data["is_verified"]
-    assert user_response.created_at == sample_user_data["created_at"]
-    assert user_response.updated_at == sample_user_data["updated_at"]
-
-    mock_verify_token.assert_called_once_with("validtoken")
-
-# Test get_current_user with invalid token (returns None)
-def test_get_current_user_invalid_token(mock_verify_token):
-    mock_verify_token.return_value = None
-
-    with pytest.raises(HTTPException) as exc_info:
-        get_current_user(token="invalidtoken")
-
-    assert exc_info.value.status_code == status.HTTP_401_UNAUTHORIZED
-    assert exc_info.value.detail == "Could not validate credentials"
-
-    mock_verify_token.assert_called_once_with("invalidtoken")
-
-# Test get_current_user with valid token but incomplete payload (simulate missing fields)
-def test_get_current_user_valid_token_incomplete_payload(mock_verify_token):
-    # Return an empty dict simulating missing required fields
-    mock_verify_token.return_value = {}
-
-    with pytest.raises(HTTPException) as exc_info:
-        get_current_user(token="validtoken")
-
-    assert exc_info.value.status_code == status.HTTP_401_UNAUTHORIZED
-    assert exc_info.value.detail == "Could not validate credentials"
-
-    mock_verify_token.assert_called_once_with("validtoken")
-
-# Test get_current_active_user with an active user
-def test_get_current_active_user_active(mock_verify_token):
-    mock_verify_token.return_value = sample_user_data
-
-    current_user = get_current_user(token="validtoken")
-    active_user = get_current_active_user(current_user=current_user)
-
-    assert isinstance(active_user, UserResponse)
-    assert active_user.is_active is True
-
-# Test get_current_active_user with an inactive user
-def test_get_current_active_user_inactive(mock_verify_token):
-    mock_verify_token.return_value = inactive_user_data
-
-    current_user = get_current_user(token="validtoken")
-
-    with pytest.raises(HTTPException) as exc_info:
-        get_current_active_user(current_user=current_user)
-
-    assert exc_info.value.status_code == status.HTTP_400_BAD_REQUEST
-    assert exc_info.value.detail == "Inactive user"
+# =============================================================================
+# Authentication Dependency Tests
+# =============================================================================
+class TestAuthenticationDependencies:
+    """Test authentication dependencies"""
+    
+    async def test_get_current_user_success(self):
+        """Test getting current user with valid token"""
+        user_id = str(uuid4())
+        token = create_token(user_id, TokenType.ACCESS)
+        
+        # Mock database
+        mock_user = MagicMock()
+        mock_user.id = user_id
+        mock_user.is_active = True
+        
+        mock_db = MagicMock()
+        mock_db.query.return_value.filter.return_value.first.return_value = mock_user
+        
+        # Mock is_blacklisted to return False
+        with patch("app.auth.jwt.is_blacklisted", return_value=False):
+            user = await get_current_user(token=token, db=mock_db)
+            
+            assert user == mock_user
+            assert user.id == user_id
+    
+    async def test_get_current_user_not_found(self):
+        """Test getting current user when user doesn't exist"""
+        user_id = str(uuid4())
+        token = create_token(user_id, TokenType.ACCESS)
+        
+        # Mock database to return None (user not found)
+        mock_db = MagicMock()
+        mock_db.query.return_value.filter.return_value.first.return_value = None
+        
+        with patch("app.auth.jwt.is_blacklisted", return_value=False):
+            with pytest.raises(HTTPException) as exc:
+                await get_current_user(token=token, db=mock_db)
+            
+            assert exc.value.status_code == 404
+            assert "not found" in exc.value.detail.lower()
+    
+    async def test_get_current_user_inactive(self):
+        """Test getting current user when user is inactive"""
+        user_id = str(uuid4())
+        token = create_token(user_id, TokenType.ACCESS)
+        
+        # Mock inactive user
+        mock_user = MagicMock()
+        mock_user.id = user_id
+        mock_user.is_active = False
+        
+        mock_db = MagicMock()
+        mock_db.query.return_value.filter.return_value.first.return_value = mock_user
+        
+        with patch("app.auth.jwt.is_blacklisted", return_value=False):
+            with pytest.raises(HTTPException) as exc:
+                await get_current_user(token=token, db=mock_db)
+            
+            assert exc.value.status_code == 400
+            assert "inactive" in exc.value.detail.lower()
+    
+    async def test_get_current_user_blacklisted_token(self):
+        """Test getting current user with blacklisted token"""
+        user_id = str(uuid4())
+        token = create_token(user_id, TokenType.ACCESS)
+        
+        mock_db = MagicMock()
+        
+        # Mock is_blacklisted to return True
+        with patch("app.auth.jwt.is_blacklisted", return_value=True):
+            with pytest.raises(HTTPException) as exc:
+                await get_current_user(token=token, db=mock_db)
+            
+            assert exc.value.status_code == 401
