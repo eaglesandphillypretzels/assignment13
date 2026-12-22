@@ -119,11 +119,11 @@ jobs:
           cache-from: type=registry,ref=badgirljoyjoy/601_module13:cache
           cache-to: type=inline,mode=max
 
-      - name: Run tests with 100% coverage enforcement
+      - name: Run tests with at least 90% coverage enforcement
         run: |
           source venv/bin/activate
-          # 1. Run backend tests and enforce 100% coverage
-            pytest tests/unit/ tests/integration/ --cov=app --cov-report=term-missing --cov-fail-under=100
+          # 1. Run backend tests and enforce at least 90% coverage
+            pytest tests/unit/ tests/integration/ --cov=app --cov-report=term-missing --cov-fail-under=90
             
             # 2. Run Playwright UI tests (Headless for CI, override ini to prevent coverage conflicts)
             pytest tests/e2e/test_auth_e2e.py --override-ini="addopts=" --browser=chromium

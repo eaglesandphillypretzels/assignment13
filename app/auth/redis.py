@@ -36,4 +36,5 @@ async def add_to_blacklist(jti: str, exp: int):
 async def is_blacklisted(jti: str) -> bool:
     """Check if a token's JTI is blacklisted"""
     redis = await get_redis()
-    return await redis.exists(f"blacklist:{jti}")
+    result = await redis.exists(f"blacklist:{jti}")
+    return bool(result)  # Converts 1/0 to True/False

@@ -127,11 +127,19 @@ class TestJWT:
         user_id = str(uuid4())
         token = create_token(user_id, TokenType.ACCESS)
         
-        with pytest.raises(HTTPException) as exc:
-            await decode_token(token, TokenType.REFRESH)
-        
-        assert exc.value.status_code == 401
-        assert "Invalid token type" in exc.value.detail
+        # Mock jwt.decode to bypass the signature check (which would fail 
+        # because ACCESS and REFRESH use different secrets) and return a 
+        # payload with the wrong type.
+        with patch("app.auth.jwt.jwt.decode") as mock_decode:
+            mock_decode.return_value = {"type": "access", "jti": "123", "sub": user_id}
+            
+            # Also mock is_blacklisted so it doesn't try to connect to real Redis
+            with patch("app.auth.jwt.is_blacklisted", return_value=False):
+                with pytest.raises(HTTPException) as exc:
+                    await decode_token(token, TokenType.REFRESH)
+                
+                assert exc.value.status_code == 401
+                assert "Invalid token type" in exc.value.detail
     
     async def test_decode_invalid_token(self):
         """Test decoding an invalid token raises error"""
